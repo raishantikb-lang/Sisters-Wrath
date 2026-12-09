@@ -10,7 +10,7 @@ export function fitCatherineStaff(root){
  const find=(names)=>names.map(n=>root.getObjectByName(n)).find(Boolean);
  const hand=find(['Hand1','Hand-1','RightHand','mixamorigRightHand','hand.R','Wrist1','Wrist-1'])||bones.find(o=>/right.*hand|hand.*right|hand[_.]r$/i.test(o.name));
  const fore=find(['Forearm1','Forearm-1','RightForeArm','mixamorigRightForeArm']);
- const grip=hand||fore;root.add(group);
+ const grip=hand||fore;root.add(group);root.traverse(o=>{if(o!==group&&/^(candlestick|candleholder|candle_holder|oldweapon|weapon)$/i.test(o.name))o.visible=false});
  const p=new T.Vector3();
  function update(){root.updateMatrixWorld(true);if(grip){grip.getWorldPosition(p);root.worldToLocal(p);if(!hand)p.y-=.18;group.position.copy(p)}else group.position.set(.38,.92,.12);group.rotation.set(0,0,0)}
  update();return {group,update,grip:grip?.name||'fallback'};
@@ -21,4 +21,13 @@ export async function loadCatherine(loader){
  const responseBytes=await response.arrayBuffer();const {unzip}=await import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js');
  const files=await new Promise((resolve,reject)=>unzip(new Uint8Array(responseBytes),(e,f)=>e?reject(e):resolve(f)));
  const bytes=files['nun.glb'];if(!bytes)throw Error('nun.glb unavailable');return loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'./');
+}
+
+export function captureCue(root,clips){
+ const idle=clips.find(c=>c.name.toLowerCase()==='idle');
+ const tracks=[];
+ if(idle)for(const t of idle.tracks){const c=t.clone(),stride=t.getValueSize();c.times=new Float32Array([0,1.15]);c.values=new Float32Array([...t.values.slice(0,stride),...t.values.slice(0,stride)]);tracks.push(c)}
+ const head=root.getObjectByName('Head');
+ if(head){const base=head.quaternion.clone(),look=base.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),.14));const target=head.name+'.quaternion';for(let i=tracks.length-1;i>=0;i--)if(tracks[i].name===target)tracks.splice(i,1);tracks.push(new T.QuaternionKeyframeTrack(target,[0,.5,1.15],[...base.toArray(),...look.toArray(),...base.toArray()]))}
+ return new T.AnimationClip('Capture Cue',1.15,tracks);
 }
