@@ -6,13 +6,15 @@ export function fitCatherineStaff(root){
  cylinder(.029,.032,1.48,-.30,shaft);cylinder(.042,.042,.19,0,bronze);cylinder(.043,.045,.12,-1.04,bronze);cylinder(.048,.041,.13,.45,bronze);
  const finial=new T.Mesh(new T.OctahedronGeometry(.105,0),bronze);finial.scale.y=1.5;finial.position.y=.65;group.add(finial);
  const ring=new T.Mesh(new T.TorusGeometry(.10,.016,5,12),bronze);ring.position.y=.65;group.add(ring);
- const bones=[];root.traverse(o=>{if(o.isBone)bones.push(o)});
- const find=(names)=>names.map(n=>root.getObjectByName(n)).find(Boolean);
- const hand=find(['Hand1','Hand-1','RightHand','mixamorigRightHand','hand.R','Wrist1','Wrist-1'])||bones.find(o=>/right.*hand|hand.*right|hand[_.]r$/i.test(o.name));
- const fore=find(['Forearm1','Forearm-1','RightForeArm','mixamorigRightForeArm']);
- const grip=hand||fore;root.add(group);root.traverse(o=>{if(o!==group&&/^(candlestick|candleholder|candle_holder|oldweapon|weapon)$/i.test(o.name))o.visible=false});
- const p=new T.Vector3();
- function update(){root.updateMatrixWorld(true);if(grip){grip.getWorldPosition(p);root.worldToLocal(p);if(!hand)p.y-=.18;group.position.copy(p)}else group.position.set(.38,.92,.12);group.rotation.set(-.14,0,-.24)}
+ const grip=root.getObjectByName('Hand-1');
+ if(!grip)throw Error('Hand-1 bone missing');
+ grip.add(group);
+ group.position.set(.075,.095,.185);
+ group.rotation.set(T.MathUtils.degToRad(45),0,T.MathUtils.degToRad(-14),'XYZ');
+ group.scale.setScalar(.62);
+ root.traverse(o=>{if(o!==group&&/^(candlestick|candleholder|candle_holder|oldweapon|weapon)$/i.test(o.name))o.visible=false});
+ function update(){}
+
  update();return {group,update,grip:grip?.name||'fallback'};
 }
 export async function loadCatherine(loader){
