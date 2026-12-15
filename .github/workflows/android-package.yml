@@ -1,0 +1,71 @@
+name: Android HTML package
+on:
+  push:
+    branches: [android-3.0.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare self-contained game
+        run: |
+          mkdir -p package/assets package/vendor
+          cp index.html catherine-staff.js sound-sync-animations.json title.png package/
+          cp ./*.mp3 ./*.glb package/
+          cp -R assets/. package/assets/
+          cp -R vendor/. package/vendor/
+          curl --fail --location --retry 3 --user-agent 'AkivaStudio-GamePackaging/3.0 (GitHub Actions)' 'https://upload.wikimedia.org/wikipedia/commons/6/61/Cloche_de_l%27Eglise_de_Sainte-Marie-des-Batignolles.ogg' -o package/assets/school-bell.ogg
+          python - <<'PY'
+          import pathlib, json, re, subprocess
+          p=pathlib.Path('package')
+          for f in p.glob('*.glb'):
+              assert f.read_bytes()[:4]==b'glTF', f
+          assert (p/'assets/school-bell.ogg').read_bytes()[:4]==b'OggS'
+          json.loads((p/'sound-sync-animations.json').read_text())
+          for f in ['nun.glb','priest.glb','menu-v11.mp3','chase.mp3','escape-gravel.mp3','escape-breathing.mp3','Sisters_Wrath_Escape_V3.mp3','assets/akiva-logo.svg','vendor/three.module.js','vendor/loaders/GLTFLoader.js','vendor/utils/BufferGeometryUtils.js','vendor/hand-font.css']:
+              assert (p/f).is_file(), f
+          for n in [*range(1,25),27,28]:
+              assert (p/f'line_{n:02}.mp3').is_file()
+          html=(p/'index.html').read_text()
+          for i,m in enumerate(re.finditer(r'<script([^>]*)>(.*?)</script>',html,re.S)):
+              if 'importmap' in m[1]: json.loads(m[2]); continue
+              path=pathlib.Path(f'/tmp/game-check-{i}.mjs')
+              path.write_text(m[2]); subprocess.run(['node','--check',str(path)],check=True)
+          assert 'Version 3.0.0' in html
+          assert 'if(difficulty!==\'Ghost\'&&close&&!hiddenBed&&visible)' in html
+          PY
+          (cd package && zip -qr ../Sisters-Wrath-3.0.0-Android-HTML.zip .)
+          unzip -t Sisters-Wrath-3.0.0-Android-HTML.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sisters-Wrath-3.0.0-Android-HTML
+          path: Sisters-Wrath-3.0.0-Android-HTML.zip
+      - name: Browser startup smoke test
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          python -m http.server 8765 --directory package >/tmp/game-server.log 2>&1 &
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+          const page=await browser.newPage({viewport:{width:900,height:420}});
+          const errors=[];
+          page.on('pageerror',e=>errors.push(e.message));
+          await page.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:8765/')||route.request().url().startsWith('data:')?route.continue():route.abort());
+          await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded'});
+          await page.locator('#play').waitFor({state:'visible',timeout:45000});
+          await page.locator('#play').click();
+          await page.getByText('Ghost',{exact:true}).click();
+          await page.getByRole('button',{name:'Begin',exact:true}).click();
+          await page.locator('#storyPanel').waitFor({state:'visible',timeout:90000});
+          await page.getByRole('button',{name:'Continue',exact:true}).click();
+          await page.waitForTimeout(2500);
+          if(errors.length)throw Error(errors.join('\n'));
+          await browser.close();
+          JS
